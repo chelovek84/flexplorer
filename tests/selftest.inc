@@ -120,14 +120,14 @@ void shoot_modal(const std::string &name, std::function<void(Fl_Window *)> poke,
   ui::dialog_hook = saved;
 }
 
-// Counts text-colored pixels on the real screen in the left part of an input.
-// (Repainting the window would hide drawing bugs, so the screen is grabbed.)
-int ink_in(Fl_Window *win, Fl_Widget *in) {
-  int fs = font_size;
-  std::string png = tmp + "/typed.png";
+// Counts pixels in a rectangle of the real screen that are near `rgb` (or,
+// with far = true, clearly different from it). The screen is grabbed rather
+// than the window repainted, since a full repaint would hide drawing bugs.
+int screen_pixels(Fl_Window *win, int x, int y, int w, int h, unsigned rgb, bool far) {
+  std::string png = tmp + "/grab.png";
   char cmd[1024];
   snprintf(cmd, sizeof cmd, "import -window 0x%lx -crop %dx%d+%d+%d +repage '%s' 2>/dev/null",
-           (unsigned long)fl_xid(win), fs * 3, in->h() - 8, in->x() + 4, in->y() + 4, png.c_str());
+           (unsigned long)fl_xid(win), w, h, x, y, png.c_str());
   unlink(png.c_str());
   (void)!system(cmd);
   Fl_PNG_Image img(png.c_str());
@@ -136,17 +136,92 @@ int ink_in(Fl_Window *win, Fl_Widget *in) {
     return -1;
   }
   const unsigned char *d = (const unsigned char *)img.data()[0];
-  unsigned bg = theme().bg;
-  int ink = 0;
+  int n = 0;
   for (int i = 0; i < img.w() * img.h(); i++) {
     const unsigned char *p = d + i * img.d();
-    int diff = abs(p[0] - (int)((bg >> 16) & 255)) + abs(p[1] - (int)((bg >> 8) & 255)) + abs(p[2] - (int)(bg & 255));
-    if (diff > 120) ink++;
+    int diff = abs(p[0] - (int)((rgb >> 16) & 255)) + abs(p[1] - (int)((rgb >> 8) & 255)) + abs(p[2] - (int)(rgb & 255));
+    if (far ? diff > 120 : diff < 60) n++;
   }
-  return ink;
+  return n;
 }
 
-int typed_ink = -2;
+// Text-colored pixels in the left part of an input.
+int ink_in(Fl_Window *win, Fl_Widget *in, int width = 0) {
+  if (width <= 0) width = font_size * 3;
+  return screen_pixels(win, in->x() + 4, in->y() + 4, width, in->h() - 8, theme().bg, true);
+}
+
+void send_key(Fl_Window *w, int sym, const char *text) {
+  static char buf[8];
+  snprintf(buf, sizeof buf, "%s", text);
+  Fl::e_text = buf;
+  Fl::e_length = (int)strlen(buf);
+  Fl::e_keysym = sym;
+  Fl::e_state = 0;
+  Fl::handle(FL_KEYBOARD, w);
+}
+
+// What an input is called: its label box on the left, else its placeholder.
+std::string input_name(Input *in) {
+  Fl_Group *g = in->parent();
+  for (int i = 0; g && i < g->children(); i++) {
+    Fl_Widget *c = g->child(i);
+    if (c != in && c->visible() && c->label() && *c->label() && c->y() == in->y() && c->x() < in->x() &&
+        dynamic_cast<Fl_Box *>(c))
+      return c->label();
+  }
+  return in->placeholder.empty() ? "text field" : in->placeholder;
+}
+
+// Types into an input key by key, letting it repaint after each key as when
+// a person types, then checks on the real screen that the first letters and
+// the focus frame are still drawn. Any container that repaints its
+// background when only a child changed wipes them (this bug happened twice).
+// Returns what's wrong, or "" when all is well.
+std::string type_check(Fl_Window *w, Input *in) {
+  const char *text = "Wasabi backups 2026";
+  if (Fl::focus() != in) in->take_focus();
+  in->insert_position(in->size(), 0);  // select all: typing replaces
+  Fl::wait(0.05);
+  Fl::flush();
+  for (const char *c = text; *c; c++) {
+    char k[2] = {*c, 0};
+    send_key(w, (unsigned char)*c, k);
+    Fl::wait(0.03);
+    Fl::flush();
+  }
+  Fl::wait(0.1);
+  if (std::string(in->value()) != text) return std::string("typed text became '") + in->value() + "'";
+  if (Fl::focus() != in) return "lost the keyboard focus while typing";
+  int ink = ink_in(w, in, font_size * 2);  // "Wa": the first letters typed
+  if (ink >= 0 && ink <= 15) return "the first letters were wiped while typing";
+  int fw = in->w() / 2;
+  // The frame's top edge is antialiased, so look for "not the panel color
+  // around it": a container painting over it leaves exactly that color.
+  int frame = screen_pixels(w, in->x() + in->w() / 4, in->y(), fw, 1, theme().panel, true);
+  if (frame >= 0 && frame < fw * 8 / 10) return "the focus frame was wiped while typing";
+  return "";
+}
+
+// Checks every visible Input in a window (recursively), restoring each value.
+void type_check_all(Fl_Window *w, Fl_Group *g, const std::string &where, std::vector<Input *> &done) {
+  for (int i = 0; i < g->children(); i++) {
+    Fl_Widget *c = g->child(i);
+    if (!c->visible()) continue;
+    if (Input *in = dynamic_cast<Input *>(c)) {
+      if (std::find(done.begin(), done.end(), in) != done.end()) continue;
+      done.push_back(in);
+      std::string old = in->value();
+      std::string bad = type_check(w, in);
+      check(bad.empty(), where + ": typing in '" + input_name(in) + "' stays visible" + (bad.empty() ? "" : ": " + bad));
+      in->value(old.c_str());
+      in->do_callback();  // as if typed: the form or filter takes the old value back
+    } else if (Fl_Group *sub = c->as_group()) {
+      type_check_all(w, sub, where, done);
+    }
+  }
+}
+
 std::string typed_value;
 
 void add(const std::string &name, std::function<void()> act, std::function<bool()> until = nullptr,
@@ -202,6 +277,23 @@ void build() {
     }
     return order.size() >= 3 && order[0] == "photo 1.jpg" && order[1] == "photo 2.jpg" && order[2] == "photo 10.jpg";
   });
+  add("path bar: clicking its empty part starts typing", [=] {
+        PathBar *b = L->bar;
+        Fl_Window *w = app.win;
+        Fl::e_x = b->x() + b->w() - 10;
+        Fl::e_y = b->y() + b->h() / 2;
+        Fl::e_x_root = w->x() + Fl::e_x;
+        Fl::e_y_root = w->y() + Fl::e_y;
+        Fl::e_state = FL_BUTTON1;
+        Fl::e_keysym = FL_Button + 1;
+        Fl::handle(FL_PUSH, w);
+        Fl::e_state = 0;
+        Fl::handle(FL_RELEASE, w);
+        typed_value = b->editing() && dynamic_cast<Input *>(Fl::focus()) ? "editing" : "";
+        b->stop_edit();
+        L->focus_list();
+      },
+      [=] { return typed_value == "editing" && !L->bar->editing(); }, 2);
   add("remote side says 'Not connected'", nullptr, [=] { return !app.remote && !R->loaded; });
 
   add("connect to the test site", [=] {
@@ -437,41 +529,71 @@ void build() {
         app.panel->show_tab(TransferPanel::LOG);
         shot("5-log");
       });
-  add("Site Manager: a typed name stays visible, key by key", [=] {
+  // ---- every text field keeps what's typed on screen
+  add("main window: every text field", [=] {
+        Fl_Window *w = app.win;
+        for (Pane *p : app.panes) {
+          std::string side = p->remote ? "remote side" : "local side";
+          std::vector<Input *> done;
+          type_check_all(w, p, side, done);  // the filter box
+          p->filter->on_escape();
+          p->bar->start_edit();
+          Input *in = dynamic_cast<Input *>(Fl::focus());
+          std::string bad = in ? type_check(w, in) : "path bar didn't open for typing";
+          check(bad.empty(), side + ": typing in the path bar stays visible" + (bad.empty() ? "" : ": " + bad));
+          p->bar->stop_edit();
+        }
+        app.panes[0]->focus_list();
+        typed_value = "done";
+      },
+      [=] { return typed_value == "done"; }, 30);
+  add("Site Manager: every text field, S3 and Azure", [=] {
+        typed_value.clear();
         auto saved = ui::dialog_hook;
         ui::dialog_hook = nullptr;
         Fl::add_timeout(0.8, [](void *) {
           Fl_Window *w = Fl::modal();
           if (!w) return;
-          // The Name field is the input showing the site's name.
-          Input *name = nullptr;
+          Fl_Widget *s3 = nullptr, *az = nullptr;
           for (int i = 0; i < w->children(); i++) {
-            Input *in = dynamic_cast<Input *>(w->child(i));
-            if (in && std::string(in->value()) == "Test S3") name = in;
+            const char *l = w->child(i)->label();
+            if (l && !strcmp(l, "S3")) s3 = w->child(i);
+            if (l && !strcmp(l, "Azure Blob")) az = w->child(i);
           }
-          if (!name) { w->hide(); return; }
-          name->take_focus();
-          name->insert_position(name->size(), 0);  // select all: typing replaces
-          Fl::wait(0.05);
-          for (const char *c = "Wasabi"; *c; c++) {
-            char b[2] = {*c, 0};
-            Fl::e_text = b;
-            Fl::e_length = 1;
-            Fl::e_keysym = (unsigned char)*c;
-            Fl::e_state = 0;
-            Fl::handle(FL_KEYBOARD, w);
-            Fl::wait(0.03);  // let the input repaint after each key, as when a person types
-            Fl::flush();
+          std::vector<Input *> done;
+          type_check_all(w, w, "Site Manager (S3)", done);
+          if (az && s3) {
+            az->do_callback();
+            Fl::wait(0.1);
+            type_check_all(w, w, "Site Manager (Azure)", done);
+            s3->do_callback();
           }
-          Fl::wait(0.1);
-          typed_value = name->value();
-          typed_ink = ink_in(w, name);
+          typed_value = done.size() >= 8 && az && s3 ? "done" : "only " + std::to_string(done.size()) + " fields found";
           w->hide();
         });
         sites::manager(*app.prefs, "selftest");
         ui::dialog_hook = saved;
       },
-      [=] { return typed_value == "Wasabi" && typed_ink > 15; }, 10);
+      [=] { return typed_value == "done"; }, 60);
+  add("text prompts (rename, new folder, secret): the text field", [=] {
+        typed_value.clear();
+        auto saved = ui::dialog_hook;
+        ui::dialog_hook = nullptr;
+        for (bool secret : {false, true}) {
+          Fl::add_timeout(0.5, [](void *d) {
+            Fl_Window *w = Fl::modal();
+            if (!w) return;
+            std::vector<Input *> done;
+            type_check_all(w, w, d ? "secret prompt" : "text prompt", done);
+            typed_value += done.size() == 1 ? "ok " : "missing ";
+            w->hide();
+          }, secret ? (void *)1 : nullptr);
+          std::string v = "photo 1.jpg";
+          ui::ask_text("Rename", "New name for \"photo 1.jpg\":", v, "Rename", true, secret);
+        }
+        ui::dialog_hook = saved;
+      },
+      [=] { return typed_value == "ok ok "; }, 10);
   if (!shots.empty()) {
     add("screenshot: delete dialog", [=] {
       shoot_modal("6-ask", nullptr, [] {

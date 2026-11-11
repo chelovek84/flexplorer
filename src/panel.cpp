@@ -411,6 +411,9 @@ void TransferPanel::refresh() {
 }
 
 void TransferPanel::draw() {
+  // Only a child changed: repaint just the children, or the header fill
+  // below would wipe the buttons that didn't redraw themselves.
+  if (!(damage() & ~FL_DAMAGE_CHILD)) { draw_children(); return; }
   const Theme &t = theme();
   int bh = bar_h();
   int pad = font_size / 2;

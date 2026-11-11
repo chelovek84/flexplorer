@@ -152,10 +152,14 @@ void Pane::layout() {
 
 void Pane::draw() {
   const Theme &t = theme();
-  // Background in the panel color; the list paints itself.
-  fl_color(col(t.panel));
-  fl_rectf(x(), y(), w(), list->y() - y());
-  fl_rectf(x(), list->y() + list->h(), w(), y() + h() - list->y() - list->h());
+  // Background in the panel color; the list paints itself. When only a
+  // child changed (e.g. a key typed in the path bar or filter), the child
+  // repaints just its changed part, so the background must stay untouched.
+  if (damage() & ~FL_DAMAGE_CHILD) {
+    fl_color(col(t.panel));
+    fl_rectf(x(), y(), w(), list->y() - y());
+    fl_rectf(x(), list->y() + list->h(), w(), y() + h() - list->y() - list->h());
+  }
   draw_children();
   // Lines above/below the list and on the edge to the other pane.
   fl_color(col(t.line));
