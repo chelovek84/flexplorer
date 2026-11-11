@@ -51,7 +51,7 @@ Open the Site Manager with **Ctrl+S** (or click *Connect to a site* at the top o
 
 **Start in** is optional: a bucket or container (and folder) to open first. Use it when your keys may only see one bucket and can't list all of them.
 
-Press **Test connection**, then **Connect**. Next time FLExplorer reconnects to the last site by itself.
+Press **Test connection**, then **Connect**. Next time, pick it from *File → Connect to* or the Site Manager.
 
 ### About folders
 

@@ -667,7 +667,6 @@ static void connect_site(const std::string &id) {
   lp.get(s.id.c_str(), last, s.start_path.c_str());
   std::string start = last ? last : "";
   free(last);
-  app.prefs->set("last_site", s.id.c_str());
   log_msg("Connected to " + s.root_label() + " (" + s.type_name() + ")");
   update_title();
   r->path = "\x01";  // force a fresh listing
@@ -1309,17 +1308,6 @@ int main(int argc, char **argv) {
   app.panes[1]->go("", false);
   app.panes[0]->focus_list();
 
-  // Reconnect to the last site.
-  char *last = nullptr;
-  prefs.get("last_site", last, "");
-  std::string last_id = last ? last : "";
-  free(last);
-#ifndef FLEX_SELFTEST
-  if (!last_id.empty() && sites::find(last_id) && !sites::needs_secret(*sites::find(last_id))) {
-    connect_site(last_id);
-    app.panes[0]->focus_list();
-  }
-#endif
   app.panel->refresh();
   return Fl::run();
 }
