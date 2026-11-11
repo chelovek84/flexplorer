@@ -120,6 +120,35 @@ void shoot_modal(const std::string &name, std::function<void(Fl_Window *)> poke,
   ui::dialog_hook = saved;
 }
 
+// Counts text-colored pixels on the real screen in the left part of an input.
+// (Repainting the window would hide drawing bugs, so the screen is grabbed.)
+int ink_in(Fl_Window *win, Fl_Widget *in) {
+  int fs = font_size;
+  std::string png = tmp + "/typed.png";
+  char cmd[1024];
+  snprintf(cmd, sizeof cmd, "import -window 0x%lx -crop %dx%d+%d+%d +repage '%s' 2>/dev/null",
+           (unsigned long)fl_xid(win), fs * 3, in->h() - 8, in->x() + 4, in->y() + 4, png.c_str());
+  unlink(png.c_str());
+  (void)!system(cmd);
+  Fl_PNG_Image img(png.c_str());
+  if (img.fail() || !img.data() || !img.data()[0]) {
+    printf("      (can't grab the screen: is ImageMagick's import installed?)\n");
+    return -1;
+  }
+  const unsigned char *d = (const unsigned char *)img.data()[0];
+  unsigned bg = theme().bg;
+  int ink = 0;
+  for (int i = 0; i < img.w() * img.h(); i++) {
+    const unsigned char *p = d + i * img.d();
+    int diff = abs(p[0] - (int)((bg >> 16) & 255)) + abs(p[1] - (int)((bg >> 8) & 255)) + abs(p[2] - (int)(bg & 255));
+    if (diff > 120) ink++;
+  }
+  return ink;
+}
+
+int typed_ink = -2;
+std::string typed_value;
+
 void add(const std::string &name, std::function<void()> act, std::function<bool()> until = nullptr,
          double timeout = 15) {
   steps.push_back({name, act, until, timeout});
@@ -408,6 +437,41 @@ void build() {
         app.panel->show_tab(TransferPanel::LOG);
         shot("5-log");
       });
+  add("Site Manager: a typed name stays visible, key by key", [=] {
+        auto saved = ui::dialog_hook;
+        ui::dialog_hook = nullptr;
+        Fl::add_timeout(0.8, [](void *) {
+          Fl_Window *w = Fl::modal();
+          if (!w) return;
+          // The Name field is the input showing the site's name.
+          Input *name = nullptr;
+          for (int i = 0; i < w->children(); i++) {
+            Input *in = dynamic_cast<Input *>(w->child(i));
+            if (in && std::string(in->value()) == "Test S3") name = in;
+          }
+          if (!name) { w->hide(); return; }
+          name->take_focus();
+          name->insert_position(name->size(), 0);  // select all: typing replaces
+          Fl::wait(0.05);
+          for (const char *c = "Wasabi"; *c; c++) {
+            char b[2] = {*c, 0};
+            Fl::e_text = b;
+            Fl::e_length = 1;
+            Fl::e_keysym = (unsigned char)*c;
+            Fl::e_state = 0;
+            Fl::handle(FL_KEYBOARD, w);
+            Fl::wait(0.03);  // let the input repaint after each key, as when a person types
+            Fl::flush();
+          }
+          Fl::wait(0.1);
+          typed_value = name->value();
+          typed_ink = ink_in(w, name);
+          w->hide();
+        });
+        sites::manager(*app.prefs, "selftest");
+        ui::dialog_hook = saved;
+      },
+      [=] { return typed_value == "Wasabi" && typed_ink > 15; }, 10);
   if (!shots.empty()) {
     add("screenshot: delete dialog", [=] {
       shoot_modal("6-ask", nullptr, [] {

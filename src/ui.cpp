@@ -385,14 +385,19 @@ void Input::restyle() {
 
 void Input::draw() {
   const Theme &t = theme();
-  Fl_Color pc = parent() ? parent()->color() : col(t.panel);
-  fl_color(pc);
-  fl_rectf(x(), y(), w(), h());
   bool focused = Fl::focus() == this;
-  fl_color(col(focused ? t.accent : t.line));
-  fl_rounded_rectf(x(), y(), w(), h(), 5);
-  fl_color(col(t.bg));
-  fl_rounded_rectf(x() + 1, y() + 1, w() - 2, h() - 2, 4);
+  // While typing, Fl_Input_ asks for a partial redraw and repaints only the
+  // changed part of the text itself. Painting the whole box then would wipe
+  // the rest of the text, so the frame is drawn on full redraws only.
+  if (damage() & FL_DAMAGE_ALL) {
+    Fl_Color pc = parent() ? parent()->color() : col(t.panel);
+    fl_color(pc);
+    fl_rectf(x(), y(), w(), h());
+    fl_color(col(focused ? t.accent : t.line));
+    fl_rounded_rectf(x(), y(), w(), h(), 5);
+    fl_color(col(t.bg));
+    fl_rounded_rectf(x() + 1, y() + 1, w() - 2, h() - 2, 4);
+  }
   int pad = font_size / 2;
   int tx = x() + pad, tw = w() - 2 * pad;
   fl_push_clip(x() + 2, y() + 1, w() - 4, h() - 2);
