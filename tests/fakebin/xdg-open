@@ -1,0 +1,3 @@
+#!/bin/sh
+# Stand-in for xdg-open during the self-test: only records what would open.
+echo "$1" >> "${FLEX_XDG_LOG:-/dev/null}"

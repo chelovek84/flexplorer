@@ -1,0 +1,5 @@
+# build output
+/obj/
+/flexplorer
+/tests/backend_test
+/flexplorer-selftest

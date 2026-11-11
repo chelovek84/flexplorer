@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=FLExplorer
+GenericName=Cloud Storage Browser
+Comment=Browse and transfer files on Amazon S3, S3-compatible storage and Azure Blob Storage
+Keywords=s3;azure;blob;storage;bucket;wasabi;minio;r2;filezilla;transfer;upload;download;
+Exec=flexplorer %f
+TryExec=flexplorer
+Icon=flexplorer
+Terminal=false
+StartupNotify=true
+StartupWMClass=flexplorer
+Categories=Network;FileTransfer;
