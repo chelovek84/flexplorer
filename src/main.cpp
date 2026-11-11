@@ -934,21 +934,36 @@ static void relayout() {
 // ---------------------------------------------------------------- dispatcher
 
 static void show_keys() {
-  info("Keyboard shortcuts",
-       "Enter\tsend the selection to the other side (open a folder)\n"
-       "Shift+Enter\topen a file with its app (remote: download and view)\n"
-       "Tab\tswitch between the local and remote side\n"
-       "Backspace\tparent folder        Alt+Left / Alt+Right   back / forward\n"
-       "F2  rename      F5  refresh      F7  new folder      Delete  delete\n"
-       "Ctrl+L\ttype a path or bucket name\n"
-       "Ctrl+F\tfilter the list (Esc clears it)\n"
-       "Ctrl+A\tselect all        Ctrl+click / Shift+click   pick several\n"
-       "Insert\tselect and move down (or Ctrl+Space to toggle)\n"
-       "Type letters\tjump to a name\n"
-       "Ctrl+H\tshow hidden files\n"
-       "Ctrl+S\tSite Manager        Ctrl+P   pause / resume transfers\n"
-       "Ctrl+= / Ctrl+- / Ctrl+0\ttext size\n\n"
-       "Drag files between the sides, or from your file manager onto the remote side.");
+  ui::show_keys(
+      "Keyboard shortcuts",
+      {
+          {"Moving around",
+           {{"Enter", "open a folder, or send the selection across"},
+            {"Shift+Enter", "open a file in its app"},
+            {"Tab", "switch between local and remote"},
+            {"Backspace", "parent folder"},
+            {"Alt+Left / Right", "back / forward"},
+            {"Ctrl+L", "type a path or bucket name"},
+            {"Ctrl+F", "filter the list (Esc clears)"},
+            {"Letters", "jump to a name"}}},
+          {"Selecting",
+           {{"Ctrl+A", "select all"},
+            {"Ctrl/Shift+click", "pick several"},
+            {"Insert", "select and move down"},
+            {"Ctrl+Space", "toggle selection"}}},
+          {"Files",
+           {{"F2", "rename"},
+            {"F5", "refresh"},
+            {"F7", "new folder"},
+            {"Delete", "delete"}}},
+          {"App",
+           {{"Ctrl+S", "Site Manager"},
+            {"Ctrl+P", "pause / resume transfers"},
+            {"Ctrl+H", "show hidden files"},
+            {"Ctrl+= / - / 0", "text size"},
+            {"F1", "this help"}}},
+      },
+      "Drag files between the sides, or from your file manager onto the remote side.");
 }
 
 static void do_action(int a) {

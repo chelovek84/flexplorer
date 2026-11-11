@@ -1243,4 +1243,139 @@ void info(const std::string &title, const std::string &message) {
   run_dialog(title, message, {"OK"}, -1, nullptr, false, false);
 }
 
+namespace {
+// Draws a column of shortcut sections: bold section titles, then rows with the
+// keys in a fixed-width column and the description beside them.
+struct KeyTable : Fl_Widget {
+  const std::vector<KeySection> *secs;
+  size_t from, to;
+  int key_w, line_h;
+  KeyTable(int x, int y, int w, int h, const std::vector<KeySection> *s, size_t a, size_t b, int kw, int lh)
+      : Fl_Widget(x, y, w, h), secs(s), from(a), to(b), key_w(kw), line_h(lh) {}
+  void draw() override {
+    const Theme &t = theme();
+    int fs = font_size;
+    int yy = y();
+    for (size_t i = from; i < to; i++) {
+      const KeySection &sec = (*secs)[i];
+      if (i > from) yy += line_h / 2;
+      fl_font(FL_HELVETICA_BOLD, fs);
+      fl_color(col(t.fg));
+      fl_draw(sec.title.c_str(), x(), yy, w(), line_h, FL_ALIGN_LEFT | FL_ALIGN_INSIDE, nullptr, 0);
+      yy += line_h;
+      fl_color(col(t.line));
+      fl_xyline(x(), yy - 3, x() + w() - 1);
+      for (auto &r : sec.rows) {
+        fl_font(FL_HELVETICA_BOLD, fs);
+        fl_color(col(t.accent));
+        fl_draw(r.first.c_str(), x(), yy, key_w, line_h, FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_CLIP, nullptr, 0);
+        fl_font(FL_HELVETICA, fs);
+        fl_color(col(t.muted));
+        fl_draw(r.second.c_str(), x() + key_w, yy, w() - key_w, line_h, FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_CLIP,
+                nullptr, 0);
+        yy += line_h;
+      }
+    }
+  }
+};
+
+int sections_h(const std::vector<KeySection> &s, size_t a, size_t b, int lh) {
+  int h = 0;
+  for (size_t i = a; i < b; i++) h += (i > a ? lh / 2 : 0) + lh * (int)(1 + s[i].rows.size());
+  return h;
+}
+}  // namespace
+
+void show_keys(const std::string &title, const std::vector<KeySection> &sections, const std::string &footer) {
+  if (dialog_hook) {
+    std::string flat;
+    for (auto &s : sections) {
+      flat += s.title + "\n";
+      for (auto &r : s.rows) flat += r.first + "  " + r.second + "\n";
+    }
+    dialog_hook(title, flat + footer, nullptr);
+    return;
+  }
+  const Theme &t = theme();
+  int fs = font_size;
+  int pad = fs + 6;
+  int lh = fs + 9;
+  int gap = fs * 3;
+
+  // Split into two columns of roughly equal height, keeping sections whole.
+  size_t split = sections.size();
+  int best = 1 << 30;
+  for (size_t i = 1; i < sections.size(); i++) {
+    int d = std::max(sections_h(sections, 0, i, lh), sections_h(sections, i, sections.size(), lh));
+    if (d < best) { best = d; split = i; }
+  }
+  auto col_w = [&](size_t a, size_t b, int &kw) {
+    kw = 0;
+    int dw = 0;
+    for (size_t i = a; i < b; i++) {
+      for (auto &r : sections[i].rows) {
+        fl_font(FL_HELVETICA_BOLD, fs);
+        kw = std::max(kw, (int)fl_width(r.first.c_str()));
+        fl_font(FL_HELVETICA, fs);
+        dw = std::max(dw, (int)fl_width(r.second.c_str()));
+      }
+      fl_font(FL_HELVETICA_BOLD, fs);
+      dw = std::max(dw, (int)fl_width(sections[i].title.c_str()) - kw);
+    }
+    kw += fs * 3 / 2;
+    return kw + dw + 4;
+  };
+  int kw1, kw2 = 0;
+  int w1 = col_w(0, split, kw1);
+  int w2 = split < sections.size() ? col_w(split, sections.size(), kw2) : 0;
+  int ch = std::max(sections_h(sections, 0, split, lh), sections_h(sections, split, sections.size(), lh));
+
+  int W = pad + 3 + w1 + (w2 ? gap + w2 : 0) + pad;
+  W = std::max(W, 420);
+  int title_h = fs + 8;
+  int bh = (int)std::lround(fs * 2.3);
+  fl_font(FL_HELVETICA, fs);
+  int fw = W - 2 * pad, fh = 0;
+  if (!footer.empty()) fl_measure(footer.c_str(), fw, fh, 0);
+  int H = pad + title_h + fs / 2 + ch + (fh ? fs + fh : 0) + pad + bh + pad;
+
+  DialogWin *win = new DialogWin(W, H, title.c_str());
+  win->color(col(t.panel));
+  int y = pad;
+  Fl_Box *tb = new Fl_Box(pad, y, W - 2 * pad, title_h);
+  tb->copy_label(title.c_str());
+  tb->labelfont(FL_HELVETICA_BOLD);
+  tb->labelsize(fs + 2);
+  tb->labelcolor(col(t.fg));
+  tb->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
+  y += title_h + fs / 2;
+  int tx = pad + 3;  // line up with the inset label text above and below
+  new KeyTable(tx, y, w1, ch, &sections, 0, split, kw1, lh);
+  if (w2) new KeyTable(tx + w1 + gap, y, w2, ch, &sections, split, sections.size(), kw2, lh);
+  y += ch;
+  if (fh) {
+    y += fs;
+    Fl_Box *fb = new Fl_Box(pad, y, W - 2 * pad, fh);
+    fb->copy_label(footer.c_str());
+    fb->labelsize(fs);
+    fb->labelcolor(col(t.muted));
+    fb->align(FL_ALIGN_LEFT | FL_ALIGN_TOP | FL_ALIGN_INSIDE | FL_ALIGN_WRAP);
+  }
+  Button *ok = new Button(0, H - pad - bh, 10, bh, "OK");
+  int bw = std::max(ok->natural_w(), fs * 6);
+  ok->resize(W - pad - bw, H - pad - bh, bw, bh);
+  ok->primary = true;
+  ok->shortcut(FL_Enter);
+  ok->callback([](Fl_Widget *w, void *) { w->window()->hide(); });
+  win->end();
+  win->set_modal();
+  win->callback([](Fl_Widget *w, void *) { w->hide(); });
+  Fl_Window *top = Fl::first_window();
+  if (top && top != win) win->position(top->x() + (top->w() - W) / 2, top->y() + (top->h() - H) / 3);
+  win->show();
+  ok->take_focus();
+  while (win->shown()) Fl::wait();
+  Fl::delete_widget(win);
+}
+
 }  // namespace ui

@@ -200,6 +200,14 @@ bool ask_text(const std::string &title, const std::string &message, std::string 
               const std::string &ok = "OK", bool select_stem = false, bool secret = false);
 void info(const std::string &title, const std::string &message);
 
+// Keyboard shortcut reference: sections of (keys, description) rows laid out
+// as an aligned table in two columns.
+struct KeySection {
+  std::string title;
+  std::vector<std::pair<std::string, std::string>> rows;
+};
+void show_keys(const std::string &title, const std::vector<KeySection> &sections, const std::string &footer);
+
 // Self-test: answers dialogs instead of showing them (returns the button).
 extern std::function<int(const std::string &title, const std::string &msg, std::string *text)> dialog_hook;
 
