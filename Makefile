@@ -35,13 +35,13 @@ CXXFLAGS   ?= -O2
 CXXFLAGS   += -std=c++17 -Wall -Wextra -Wno-unused-parameter -pthread
 CPPFLAGS   += -DFLEX_VERSION=\"$(VERSION)\" \
               $(shell $(FLTK_CONFIG) --use-images --cxxflags) \
-              $(shell $(PKG_CONFIG) --cflags libcurl libssl libcrypto libxml-2.0)
+              $(shell $(PKG_CONFIG) --cflags libcurl libssl libcrypto libxml-2.0 pangocairo)
 LDLIBS     += $(shell $(FLTK_CONFIG) --use-images --ldflags) \
-              $(shell $(PKG_CONFIG) --libs libcurl libssl libcrypto libxml-2.0) -pthread
+              $(shell $(PKG_CONFIG) --libs libcurl libssl libcrypto libxml-2.0 pangocairo) -ldl -pthread
 
 # The storage code (no FLTK) is shared with the backend test program.
 CORE = src/util.cpp src/http.cpp src/local.cpp src/s3.cpp src/azure.cpp src/mime.cpp
-GUI  = src/main.cpp src/ui.cpp src/pane.cpp src/panel.cpp src/sites.cpp src/engine.cpp
+GUI  = src/main.cpp src/ui.cpp src/pane.cpp src/panel.cpp src/sites.cpp src/engine.cpp src/textfix.cpp
 SRCS = $(GUI) $(CORE)
 OBJS = $(SRCS:src/%.cpp=obj/%.o)
 CORE_OBJS = $(CORE:src/%.cpp=obj/%.o)

@@ -25,7 +25,7 @@ Built with FLTK 1.4. It talks to S3 and Azure directly over their REST APIs (lib
 Debian / Ubuntu (24.04 or newer):
 
 ```sh
-sudo apt install build-essential pkg-config libfltk1.4-dev libcurl4-openssl-dev libssl-dev libxml2-dev
+sudo apt install build-essential pkg-config libfltk1.4-dev libpango1.0-dev libcurl4-openssl-dev libssl-dev libxml2-dev
 ```
 
 ## Build and install
@@ -96,6 +96,7 @@ src/pane.cpp     one side of the window
 src/panel.cpp    the transfer panel
 src/sites.cpp    saved sites and the Site Manager
 src/main.cpp     window, menus, actions
+src/textfix.cpp  makes FLTK's text as sharp as GTK's
 tests/           signing checks, backend test, GUI self-test, a fake S3 server
 ```
 
